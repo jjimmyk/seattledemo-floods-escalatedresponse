@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Edit2, Trash2, RefreshCw, Check } from 'luci
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../ui/sheet';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '../ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import svgPaths from '../../imports/svg-7hg6d30srz';
@@ -18,20 +19,17 @@ interface OverviewPhaseProps {
   onAddAIContext?: (itemName: string) => void;
 }
 
-type DataSourceStatus = 'Active' | 'Delayed' | 'Offline' | 'Maintenance';
+type ActionStatus = 'Not Started' | 'In Progress' | 'Completed' | 'On Hold';
+type ActionPriority = 'High' | 'Medium' | 'Low';
 
 interface DataSourceItem {
   id: string;
-  name: string;
-  status: DataSourceStatus;
-  lastUpdated: string;
-  updateFrequency: string;
-  provider: string;
+  title: string;
+  status: ActionStatus;
+  priority: ActionPriority;
+  assignedTo: string;
+  dueDate: string;
   description: string;
-  dataTypes: string[];
-  coverage: string;
-  reliability: string;
-  dataSources?: string;
 }
 
 export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPhaseProps) {
@@ -39,155 +37,96 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
   const [expandedSources, setExpandedSources] = useState<Set<string>>(new Set());
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
-  const [filterMode, setFilterMode] = useState<'region' | 'incident'>('region');
-  const [selectedRegion, setSelectedRegion] = useState<string>('gulf-coast');
-  const [selectedIncident, setSelectedIncident] = useState<string>('oil-spill-alpha');
-  const [regionPopoverOpen, setRegionPopoverOpen] = useState(false);
-  const [incidentPopoverOpen, setIncidentPopoverOpen] = useState(false);
 
-  // Region options
-  const regions = [
-    { id: 'gulf-coast', name: 'Gulf Coast Region' },
-    { id: 'southeast', name: 'Southeast Region' },
-    { id: 'northeast', name: 'Northeast Region' },
-    { id: 'west-coast', name: 'West Coast Region' },
-    { id: 'great-lakes', name: 'Great Lakes Region' }
+  // Default actions for Washington state flood response
+  const defaultActions: DataSourceItem[] = [
+    {
+      id: 'act1',
+      title: 'Deploy sandbags to critical infrastructure locations',
+      status: 'In Progress',
+      priority: 'High',
+      assignedTo: 'Operations Section - Field Teams',
+      dueDate: new Date(Date.now() + 2 * 3600000).toISOString(),
+      description: 'Deploy 50,000 sandbags to protect water treatment facilities, electrical substations, and critical infrastructure along Duwamish River, Georgetown, and South Park neighborhoods. Coordinate with Seattle Public Utilities and City Light.'
+    },
+    {
+      id: 'act2',
+      title: 'Establish evacuation routes and traffic control points',
+      status: 'In Progress',
+      priority: 'High',
+      assignedTo: 'Seattle Police Department - Traffic Division',
+      dueDate: new Date(Date.now() + 1 * 3600000).toISOString(),
+      description: 'Set up traffic control points at key intersections along evacuation routes. Ensure emergency vehicle access to flood zones. Coordinate with SDOT for road closure signage and detour routing.'
+    },
+    {
+      id: 'act3',
+      title: 'Activate emergency shelters and warming centers',
+      status: 'Completed',
+      priority: 'High',
+      assignedTo: 'Logistics Section - Shelter Team',
+      dueDate: new Date(Date.now() - 1 * 3600000).toISOString(),
+      description: 'Open and staff 8 emergency shelters across King County with capacity for 2,000 evacuees. Coordinate with Red Cross for supplies, cots, blankets, and meals. Ensure ADA accessibility and multi-lingual support.'
+    },
+    {
+      id: 'act4',
+      title: 'Conduct damage assessments in affected neighborhoods',
+      status: 'In Progress',
+      priority: 'Medium',
+      assignedTo: 'Planning Section - Assessment Teams',
+      dueDate: new Date(Date.now() + 4 * 3600000).toISOString(),
+      description: 'Deploy damage assessment teams to Georgetown, South Park, and low-lying areas. Document infrastructure damage, residential impacts, and business disruptions. Provide preliminary damage estimates for FEMA reporting.'
+    },
+    {
+      id: 'act5',
+      title: 'Coordinate with utility companies for service restoration',
+      status: 'In Progress',
+      priority: 'High',
+      assignedTo: 'Liaison Officer - Utility Coordination',
+      dueDate: new Date(Date.now() + 6 * 3600000).toISOString(),
+      description: 'Establish communication with Seattle City Light, PSE, Seattle Public Utilities for power restoration priorities. Monitor substation flooding and coordinate emergency generators for critical facilities.'
+    },
+    {
+      id: 'act6',
+      title: 'Issue public warnings through emergency alert systems',
+      status: 'Completed',
+      priority: 'High',
+      assignedTo: 'Public Information Officer',
+      dueDate: new Date(Date.now() - 2 * 3600000).toISOString(),
+      description: 'Disseminate flood warnings and evacuation orders via WA Emergency Alert System, Wireless Emergency Alerts, social media, and local news partners. Provide multi-lingual emergency information to diverse communities.'
+    },
+    {
+      id: 'act7',
+      title: 'Deploy swift water rescue teams to standby positions',
+      status: 'Completed',
+      priority: 'High',
+      assignedTo: 'Seattle Fire Department - Special Operations',
+      dueDate: new Date(Date.now() - 30 * 60000).toISOString(),
+      description: 'Position swift water rescue teams at strategic locations along Duwamish River and low-lying neighborhoods. Ensure all personnel have appropriate PPE, rescue equipment, and communication gear.'
+    },
+    {
+      id: 'act8',
+      title: 'Request FEMA assistance and activate EMAC resources',
+      status: 'Not Started',
+      priority: 'Medium',
+      assignedTo: 'Incident Commander - WA EMD',
+      dueDate: new Date(Date.now() + 12 * 3600000).toISOString(),
+      description: 'Submit formal request for FEMA assistance under Stafford Act. Activate Emergency Management Assistance Compact for additional pumps, generators, and personnel from neighboring states if needed.'
+    }
   ];
-
-  // Incident options
-  const incidents = [
-    { id: 'oil-spill-alpha', name: 'Oil Spill Alpha - Gulf Coast Pipeline' },
-    { id: 'oil-spill-beta', name: 'Oil Spill Beta - Santa Barbara Platform' },
-    { id: 'hurricane-delta', name: 'Hurricane Delta Response' },
-    { id: 'wildfire-gamma', name: 'Wildfire Gamma - California' },
-    { id: 'flood-epsilon', name: 'Flood Epsilon - Mississippi Basin' }
-  ];
-
-  // Function to generate data based on region and incident
-  const generateDataForSelection = (region: string, incident: string): DataSourceItem[] => {
-    const baseTime = new Date();
-    const randomMinutes = () => Math.floor(Math.random() * 15);
-    
-    const regionCoverage = regions.find(r => r.id === region)?.name || 'Unknown Region';
-    const incidentName = incidents.find(i => i.id === incident)?.name || 'Unknown Incident';
-    
-    return [
-      {
-        id: 'src1',
-        name: 'Current Weather',
-        status: 'Active',
-        lastUpdated: new Date(baseTime.getTime() - randomMinutes() * 60000).toLocaleString('en-US', { 
-          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false 
-        }).replace(',', ''),
-        updateFrequency: 'Every 5 minutes',
-        provider: 'NOAA National Weather Service',
-        description: `Real-time current weather conditions for ${regionCoverage} including temperature, wind speed and direction, humidity, barometric pressure, visibility, precipitation, and current weather phenomena affecting ${incidentName} operations.`,
-        dataTypes: ['Temperature', 'Wind Speed/Direction', 'Humidity', 'Pressure', 'Visibility', 'Precipitation', 'Cloud Cover'],
-        coverage: regionCoverage,
-        reliability: '99.8% uptime',
-        dataSources: 'NOAA Weather Stations, NDBC Buoys, FAA AWOS Network, Regional Airports'
-      },
-      {
-        id: 'src2',
-        name: 'Forecast Weather',
-        status: 'Active',
-        lastUpdated: new Date(baseTime.getTime() - randomMinutes() * 60000).toLocaleString('en-US', { 
-          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false 
-        }).replace(',', ''),
-        updateFrequency: 'Every 6 hours',
-        provider: 'NOAA National Weather Service',
-        description: `Weather forecasts for ${incidentName} operational planning including 24-hour, 48-hour, and 7-day forecasts, marine forecasts, severe weather outlooks, and extended outlook for response operations in ${regionCoverage}.`,
-        dataTypes: ['24-Hour Forecast', '48-Hour Forecast', '7-Day Outlook', 'Marine Forecast', 'Wave Heights', 'Severe Weather Outlook'],
-        coverage: regionCoverage,
-        reliability: '99.5% uptime',
-        dataSources: 'GFS Model, NAM Model, HRRR Model, WRF-ARW, Wave Watch III, NHC Advisories'
-      },
-      {
-        id: 'src3',
-        name: 'News',
-        status: 'Active',
-        lastUpdated: new Date(baseTime.getTime() - randomMinutes() * 60000).toLocaleString('en-US', { 
-          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false 
-        }).replace(',', ''),
-        updateFrequency: 'Every 15 minutes',
-        provider: 'Multi-Source News Aggregator',
-        description: `Aggregated news coverage related to ${incidentName} from local, regional, and national news sources including incident-related news stories, press releases, social media monitoring, and public statements affecting ${regionCoverage}.`,
-        dataTypes: ['Local News', 'Regional Coverage', 'National Media', 'Press Releases', 'Social Media', 'Public Statements'],
-        coverage: `${regionCoverage} - Local, Regional, and National Media`,
-        reliability: '99.9% uptime',
-        dataSources: 'AP News Wire, Local TV/Radio, Twitter API, Facebook Graph API, RSS Feeds, Press Release Services'
-      },
-      {
-        id: 'src4',
-        name: 'Power Outages',
-        status: region === 'gulf-coast' && incident === 'hurricane-delta' ? 'Delayed' : 'Active',
-        lastUpdated: new Date(baseTime.getTime() - randomMinutes() * 60000).toLocaleString('en-US', { 
-          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false 
-        }).replace(',', ''),
-        updateFrequency: 'Every 10 minutes',
-        provider: 'Regional Utility Companies',
-        description: `Real-time power outage tracking for ${regionCoverage} operational area including number of customers affected, outage locations, estimated restoration times, critical infrastructure impacts affecting ${incidentName}.`,
-        dataTypes: ['Outage Locations', 'Customers Affected', 'Restoration ETAs', 'Critical Infrastructure', 'Crew Status', 'Substation Status'],
-        coverage: `${regionCoverage} Service Areas`,
-        reliability: region === 'gulf-coast' && incident === 'hurricane-delta' ? '95.0% uptime' : '98.5% uptime',
-        dataSources: 'Utility SCADA Systems, OMS Platforms, Field Crew Reports, Smart Meter Networks, Customer Call Centers'
-      },
-      {
-        id: 'src5',
-        name: 'Energy Reliability Index',
-        status: 'Active',
-        lastUpdated: new Date(baseTime.getTime() - randomMinutes() * 60000).toLocaleString('en-US', { 
-          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false 
-        }).replace(',', ''),
-        updateFrequency: 'Hourly',
-        provider: 'Regional Energy Infrastructure Monitor',
-        description: `Comprehensive energy infrastructure reliability metrics for ${regionCoverage} including grid stability indicators, generation capacity, transmission status, fuel supply levels, and backup power availability supporting ${incidentName} operations.`,
-        dataTypes: ['Grid Stability', 'Generation Capacity', 'Transmission Status', 'Fuel Supplies', 'Backup Power', 'Critical Facilities'],
-        coverage: `${regionCoverage} Energy Infrastructure`,
-        reliability: '99.7% uptime',
-        dataSources: 'ISO/RTO Data, EIA-930, Generation Telemetry, Pipeline SCADA, Tank Gauging Systems, Generator Status Feeds'
-      },
-      {
-        id: 'src6',
-        name: 'Incident Objectives',
-        status: 'Active',
-        lastUpdated: new Date(baseTime.getTime() - randomMinutes() * 60000).toLocaleString('en-US', { 
-          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false 
-        }).replace(',', ''),
-        updateFrequency: 'Per Operational Period',
-        provider: 'Unified Command - Planning Section',
-        description: `Current operational period incident objectives for ${incidentName} including strategic goals, tactical priorities, safety objectives, resource allocation targets, and completion criteria for response operations in ${regionCoverage}.`,
-        dataTypes: ['Strategic Objectives', 'Tactical Priorities', 'Safety Goals', 'Resource Targets', 'Success Metrics', 'Progress Status'],
-        coverage: `${incidentName} - All Operations`,
-        reliability: '99.9% uptime',
-        dataSources: 'ICS-202 Forms, Planning Meeting Minutes, Tactics Meeting Notes, IAP Documentation, UC Meeting Records'
-      }
-    ];
-  };
 
   const [dataSources, setDataSources] = useState<DataSourceItem[]>(
-    data.dataSources || generateDataForSelection('gulf-coast', 'oil-spill-alpha')
+    data.dataSources || defaultActions
   );
-
-  // Function to manually update data
-  const handleUpdate = () => {
-    const newData = generateDataForSelection(selectedRegion, selectedIncident);
-    setDataSources(newData);
-    persist(newData);
-  };
 
 
   const [formData, setFormData] = useState<DataSourceItem>({
     id: '',
-    name: '',
-    status: 'Active',
-    lastUpdated: '',
-    updateFrequency: '',
-    provider: '',
-    description: '',
-    dataTypes: [],
-    coverage: '',
-    reliability: ''
+    title: '',
+    status: 'Not Started',
+    priority: 'Medium',
+    assignedTo: '',
+    dueDate: new Date().toISOString(),
+    description: ''
   });
 
   const persist = (items: DataSourceItem[]) => {
@@ -207,22 +146,12 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
     setEditingSourceId(null);
     setFormData({
       id: '',
-      name: '',
-      status: 'Active',
-      lastUpdated: new Date().toLocaleString('en-US', { 
-        year: 'numeric', 
-        month: '2-digit', 
-        day: '2-digit', 
-        hour: '2-digit', 
-        minute: '2-digit',
-        hour12: false 
-      }).replace(',', ''),
-      updateFrequency: '',
-      provider: '',
-      description: '',
-      dataTypes: [],
-      coverage: '',
-      reliability: ''
+      title: '',
+      status: 'Not Started',
+      priority: 'Medium',
+      assignedTo: '',
+      dueDate: new Date().toISOString(),
+      description: ''
     });
     setIsSheetOpen(true);
   };
@@ -240,7 +169,7 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
   };
 
   const saveSource = () => {
-    if (!formData.name || !formData.provider) {
+    if (!formData.title || !formData.assignedTo) {
       return;
     }
     if (editingSourceId) {
@@ -257,19 +186,28 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
     if (!searchTerm) return true;
     const search = searchTerm.toLowerCase();
     return (
-      s.name.toLowerCase().includes(search) ||
-      s.provider.toLowerCase().includes(search) ||
+      s.title.toLowerCase().includes(search) ||
+      s.assignedTo.toLowerCase().includes(search) ||
       s.status.toLowerCase().includes(search) ||
-      s.dataTypes.some(dt => dt.toLowerCase().includes(search))
+      s.priority.toLowerCase().includes(search)
     );
   });
 
-  const getStatusColor = (status: DataSourceStatus) => {
+  const getStatusColor = (status: ActionStatus) => {
     switch (status) {
-      case 'Active': return '#22c55e';
-      case 'Delayed': return '#F59E0B';
-      case 'Offline': return '#EF4444';
-      case 'Maintenance': return '#6e757c';
+      case 'Completed': return '#22c55e';
+      case 'In Progress': return '#3B82F6';
+      case 'Not Started': return '#6e757c';
+      case 'On Hold': return '#F59E0B';
+      default: return '#6e757c';
+    }
+  };
+
+  const getPriorityColor = (priority: ActionPriority) => {
+    switch (priority) {
+      case 'High': return '#EF4444';
+      case 'Medium': return '#F59E0B';
+      case 'Low': return '#22c55e';
       default: return '#6e757c';
     }
   };
@@ -280,7 +218,7 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
       <div className="sticky top-0 z-10 bg-[#222529] rounded-lg border border-[#6e757c] relative">
         <div className="flex items-center justify-between px-[13px] py-3 w-full border-b-2 border-border rounded-t-lg rounded-b-none">
           <div className="flex items-center gap-4">
-            <p className="caption text-nowrap text-white whitespace-pre">Report Sections</p>
+            <p className="caption text-nowrap text-white whitespace-pre">Actions</p>
             <div className="relative h-[26px] w-[195px]">
               <input
                 type="text"
@@ -302,191 +240,8 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
         </div>
       </div>
 
-      {/* Filter Mode Toggle and Dropdown */}
-      <div className="space-y-3 px-4 py-3 bg-[#222529] rounded-lg border border-[#6e757c]">
-        {/* Toggle Control with Update Button */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="caption text-white whitespace-nowrap">Filter by:</span>
-            <div className="flex items-center bg-[#14171a] rounded-[4px] border border-[#6e757c] overflow-hidden">
-              <button
-                onClick={() => setFilterMode('region')}
-                className={`caption px-3 py-1 transition-colors ${
-                  filterMode === 'region'
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-white hover:bg-[#222529]'
-                }`}
-                style={{ 
-                  fontFamily: "'Open Sans', sans-serif",
-                  fontSize: '12px',
-                  fontWeight: 400,
-                  lineHeight: '18px'
-                }}
-              >
-                Region
-              </button>
-              <button
-                onClick={() => setFilterMode('incident')}
-                className={`caption px-3 py-1 transition-colors ${
-                  filterMode === 'incident'
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-white hover:bg-[#222529]'
-                }`}
-                style={{ 
-                  fontFamily: "'Open Sans', sans-serif",
-                  fontSize: '12px',
-                  fontWeight: 400,
-                  lineHeight: '18px'
-                }}
-              >
-                Incident
-              </button>
-            </div>
-          </div>
-          <button
-            onClick={handleUpdate}
-            className="bg-[#01669f] h-[24px] rounded-[4px] px-4 hover:bg-[#01669f]/90 transition-colors flex items-center justify-center caption text-white"
-            style={{ 
-              fontFamily: "'Open Sans', sans-serif",
-              fontSize: '12px',
-              fontWeight: 400,
-              lineHeight: '18px'
-            }}
-          >
-            Update
-          </button>
-        </div>
 
-        {/* Conditional Dropdown */}
-        <div className="flex items-center gap-2">
-          <span className="caption text-white whitespace-nowrap">
-            {filterMode === 'region' ? 'Region:' : 'Incident:'}
-          </span>
-          {filterMode === 'region' ? (
-            <Popover open={regionPopoverOpen} onOpenChange={setRegionPopoverOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  className="flex-1 h-[24px] bg-transparent border border-[#6e757c] rounded-[4px] px-2 caption text-white focus:outline-none focus:border-accent cursor-pointer flex items-center justify-between"
-                  style={{ 
-                    fontFamily: "'Open Sans', sans-serif",
-                    fontSize: '12px',
-                    fontWeight: 400,
-                    lineHeight: '18px'
-                  }}
-                >
-                  {regions.find(r => r.id === selectedRegion)?.name || 'Select region...'}
-                  <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[300px] p-0 bg-[#222529] border-[#6e757c]" align="start">
-                <Command className="bg-[#222529]">
-                  <CommandInput 
-                    placeholder="Search region..." 
-                    className="h-9 caption text-white"
-                    style={{ 
-                      fontFamily: "'Open Sans', sans-serif",
-                      fontSize: '12px',
-                      fontWeight: 400,
-                      lineHeight: '18px'
-                    }}
-                  />
-                  <CommandList>
-                    <CommandEmpty className="caption text-white/70 p-2">No region found.</CommandEmpty>
-                    <CommandGroup>
-                      {regions.map((region) => (
-                        <CommandItem
-                          key={region.id}
-                          value={region.name}
-                          onSelect={() => {
-                            setSelectedRegion(region.id);
-                            setRegionPopoverOpen(false);
-                          }}
-                          className="caption text-white cursor-pointer hover:bg-[#14171a] data-[selected=true]:bg-[#14171a]"
-                          style={{ 
-                            fontFamily: "'Open Sans', sans-serif",
-                            fontSize: '12px',
-                            fontWeight: 400,
-                            lineHeight: '18px'
-                          }}
-                        >
-                          <Check
-                            className={`mr-2 h-3 w-3 ${
-                              selectedRegion === region.id ? 'opacity-100' : 'opacity-0'
-                            }`}
-                          />
-                          {region.name}
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-          ) : (
-            <Popover open={incidentPopoverOpen} onOpenChange={setIncidentPopoverOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  className="flex-1 h-[24px] bg-transparent border border-[#6e757c] rounded-[4px] px-2 caption text-white focus:outline-none focus:border-accent cursor-pointer flex items-center justify-between"
-                  style={{ 
-                    fontFamily: "'Open Sans', sans-serif",
-                    fontSize: '12px',
-                    fontWeight: 400,
-                    lineHeight: '18px'
-                  }}
-                >
-                  {incidents.find(i => i.id === selectedIncident)?.name || 'Select incident...'}
-                  <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[400px] p-0 bg-[#222529] border-[#6e757c]" align="start">
-                <Command className="bg-[#222529]">
-                  <CommandInput 
-                    placeholder="Search incident..." 
-                    className="h-9 caption text-white"
-                    style={{ 
-                      fontFamily: "'Open Sans', sans-serif",
-                      fontSize: '12px',
-                      fontWeight: 400,
-                      lineHeight: '18px'
-                    }}
-                  />
-                  <CommandList>
-                    <CommandEmpty className="caption text-white/70 p-2">No incident found.</CommandEmpty>
-                    <CommandGroup>
-                      {incidents.map((incident) => (
-                        <CommandItem
-                          key={incident.id}
-                          value={incident.name}
-                          onSelect={() => {
-                            setSelectedIncident(incident.id);
-                            setIncidentPopoverOpen(false);
-                          }}
-                          className="caption text-white cursor-pointer hover:bg-[#14171a] data-[selected=true]:bg-[#14171a]"
-                          style={{ 
-                            fontFamily: "'Open Sans', sans-serif",
-                            fontSize: '12px',
-                            fontWeight: 400,
-                            lineHeight: '18px'
-                          }}
-                        >
-                          <Check
-                            className={`mr-2 h-3 w-3 ${
-                              selectedIncident === incident.id ? 'opacity-100' : 'opacity-0'
-                            }`}
-                          />
-                          {incident.name}
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-          )}
-        </div>
-      </div>
-
-      {/* Data Sources List */}
+      {/* Actions List */}
       <div className="space-y-4">
         {filtered.map((source) => {
           const isExpanded = expandedSources.has(source.id);
@@ -503,7 +258,7 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
                     onClick={() => {
                       toggleSource(source.id);
                       if (onAddAIContext) {
-                        onAddAIContext(source.name);
+                        onAddAIContext(source.title);
                       }
                     }}
                   >
@@ -513,42 +268,21 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
                       <ChevronRight className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
                     )}
                     <div className="flex-1">
-                      <span className="caption text-white">{source.name}</span>
+                      <span className="caption text-white">{source.title}</span>
                       {!isExpanded && (
                         <div className="flex items-center gap-3 mt-1">
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getPriorityColor(source.priority) }} />
+                            <span className="caption" style={{ color: getPriorityColor(source.priority) }}>{source.priority}</span>
+                          </div>
                           <div className="flex items-center gap-2">
                             <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getStatusColor(source.status) }} />
                             <span className="caption" style={{ color: getStatusColor(source.status) }}>{source.status}</span>
                           </div>
-                          <span className="caption text-white/70">Last updated: {source.lastUpdated}</span>
+                          <span className="caption text-white/70">{source.assignedTo}</span>
                         </div>
                       )}
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        // Simulate refresh
-                        const updatedSources = dataSources.map(s => 
-                          s.id === source.id 
-                            ? { ...s, lastUpdated: new Date().toLocaleString('en-US', { 
-                                year: 'numeric', 
-                                month: '2-digit', 
-                                day: '2-digit', 
-                                hour: '2-digit', 
-                                minute: '2-digit',
-                                hour12: false 
-                              }).replace(',', '') }
-                            : s
-                        );
-                        persist(updatedSources);
-                      }}
-                      className="p-1 hover:bg-muted/30 rounded transition-colors"
-                      title="Refresh data source"
-                    >
-                      <RefreshCw className="w-3 h-3 text-white" />
-                    </button>
                   </div>
                 </div>
               </div>
@@ -561,19 +295,35 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
                       <p className="caption text-white">{source.description}</p>
                     </div>
                   )}
-                  <div>
-                    <label className="text-white mb-1 block">Last Updated</label>
-                    <p className="caption text-white">{source.lastUpdated}</p>
-                  </div>
-                  {source.dataSources && (
+                  <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="text-white mb-1 block">Data Sources</label>
-                      <p className="caption text-white">{source.dataSources}</p>
+                      <label className="text-white mb-1 block">Priority</label>
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getPriorityColor(source.priority) }} />
+                        <span className="caption text-white">{source.priority}</span>
+                      </div>
                     </div>
-                  )}
-                  <div>
-                    <label className="text-white mb-1 block">Placeholder Field for Data</label>
-                    <p className="caption text-white">Placeholder content</p>
+                    <div>
+                      <label className="text-white mb-1 block">Status</label>
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getStatusColor(source.status) }} />
+                        <span className="caption text-white">{source.status}</span>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-white mb-1 block">Assigned To</label>
+                      <p className="caption text-white">{source.assignedTo}</p>
+                    </div>
+                    <div>
+                      <label className="text-white mb-1 block">Due Date</label>
+                      <p className="caption text-white">{new Date(source.dueDate).toLocaleString('en-US', { 
+                        year: 'numeric', 
+                        month: '2-digit', 
+                        day: '2-digit', 
+                        hour: '2-digit', 
+                        minute: '2-digit'
+                      })}</p>
+                    </div>
                   </div>
                 </div>
               )}
@@ -582,36 +332,60 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
         })}
       </div>
 
-      {/* Add/Edit Data Source Side Panel */}
+      {/* Add/Edit Action Side Panel */}
       <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
         <SheetContent side="right" className="w-full sm:max-w-[640px] bg-card overflow-y-auto px-6">
           <SheetHeader>
-            <SheetTitle>{editingSourceId ? 'Edit Data Source' : 'Add Data Source'}</SheetTitle>
+            <SheetTitle>{editingSourceId ? 'Edit Action' : 'Add Action'}</SheetTitle>
             <SheetDescription>
-              {editingSourceId ? 'Update data source details.' : 'Add a new data source to track.'}
+              {editingSourceId ? 'Update action details.' : 'Add a new action to track.'}
             </SheetDescription>
           </SheetHeader>
 
           <div className="mt-6 space-y-6 pb-6">
             <div className="space-y-2">
-              <Label className="text-foreground">Name <span className="text-destructive">*</span></Label>
-              <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="bg-input-background border-border" />
+              <Label className="text-foreground">Title <span className="text-destructive">*</span></Label>
+              <Input value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="bg-input-background border-border" />
             </div>
             <div className="space-y-2">
-              <Label className="text-foreground">Provider <span className="text-destructive">*</span></Label>
-              <Input value={formData.provider} onChange={(e) => setFormData({ ...formData, provider: e.target.value })} className="bg-input-background border-border" />
+              <Label className="text-foreground">Priority</Label>
+              <Select value={formData.priority} onValueChange={(value) => setFormData({ ...formData, priority: value as ActionPriority })}>
+                <SelectTrigger className="bg-input-background border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="High">High</SelectItem>
+                  <SelectItem value="Medium">Medium</SelectItem>
+                  <SelectItem value="Low">Low</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-foreground">Update Frequency</Label>
-              <Input value={formData.updateFrequency} onChange={(e) => setFormData({ ...formData, updateFrequency: e.target.value })} className="bg-input-background border-border" placeholder="e.g., Every 5 minutes" />
+              <Label className="text-foreground">Status</Label>
+              <Select value={formData.status} onValueChange={(value) => setFormData({ ...formData, status: value as ActionStatus })}>
+                <SelectTrigger className="bg-input-background border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Not Started">Not Started</SelectItem>
+                  <SelectItem value="In Progress">In Progress</SelectItem>
+                  <SelectItem value="Completed">Completed</SelectItem>
+                  <SelectItem value="On Hold">On Hold</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-foreground">Coverage</Label>
-              <Input value={formData.coverage} onChange={(e) => setFormData({ ...formData, coverage: e.target.value })} className="bg-input-background border-border" />
+              <Label className="text-foreground">Assigned To <span className="text-destructive">*</span></Label>
+              <Input value={formData.assignedTo} onChange={(e) => setFormData({ ...formData, assignedTo: e.target.value })} className="bg-input-background border-border" placeholder="e.g., Operations Section - Field Teams" />
             </div>
             <div className="space-y-2">
-              <Label className="text-foreground">Reliability</Label>
-              <Input value={formData.reliability} onChange={(e) => setFormData({ ...formData, reliability: e.target.value })} className="bg-input-background border-border" placeholder="e.g., 99.9% uptime" />
+              <Label className="text-foreground">Due Date</Label>
+              <Input 
+                type="datetime-local" 
+                value={formData.dueDate ? new Date(formData.dueDate).toISOString().slice(0, 16) : ''} 
+                onChange={(e) => setFormData({ ...formData, dueDate: new Date(e.target.value).toISOString() })} 
+                className="bg-input-background border-border" 
+              />
             </div>
             <div className="space-y-2">
               <Label className="text-foreground">Description</Label>
@@ -619,7 +393,7 @@ export function OverviewPhase({ data, onDataChange, onAddAIContext }: OverviewPh
             </div>
 
             <div className="flex gap-3 pt-4">
-              <Button onClick={saveSource} className="flex-1 bg-primary hover:bg-primary/90">{editingSourceId ? 'Update Source' : 'Add Source'}</Button>
+              <Button onClick={saveSource} className="flex-1 bg-primary hover:bg-primary/90">{editingSourceId ? 'Update Action' : 'Add Action'}</Button>
               <Button onClick={() => setIsSheetOpen(false)} variant="outline" className="flex-1 border-border">Cancel</Button>
             </div>
           </div>

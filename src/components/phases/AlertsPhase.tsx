@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card } from '../ui/card';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
@@ -21,23 +21,17 @@ interface AlertsPhaseProps {
   onAddAIContext?: (itemName: string) => void;
 }
 
-type Severity = 'Info' | 'Advisory' | 'Watch' | 'Warning';
+type ObjectiveType = 'Operational' | 'Managerial';
 
 interface AlertItem {
   id: string;
   title: string;
-  source: string;
-  severity: Severity;
-  issuedAt: string;   // ISO
-  expiresAt?: string; // ISO
-  status: 'Active' | 'Cleared' | 'Expired';
+  type: ObjectiveType;
+  issuedAt: string;   // ISO - Created At timestamp
   description: string;
   recipients?: string[]; // User emails/IDs
   scheduledTime?: string; // ISO timestamp
   channels?: string[]; // Communication channels
-  timeSent?: string; // ISO timestamp
-  sentBy?: string; // Name or email of sender
-  location?: string; // Location where alert applies
 }
 
 export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIContext }: AlertsPhaseProps) {
@@ -50,41 +44,38 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
     data.alerts || [
       {
         id: 'al1',
-        title: 'Small Craft Advisory – Gale conditions possible',
-        source: 'NOAA/NWS',
-        severity: 'Advisory',
+        title: 'Protect life safety of citizens and emergency responders in flood-affected areas',
+        type: 'Operational',
         issuedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
-        expiresAt: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString(),
-        status: 'Active',
-        description: 'Sustained winds 25–33 kt and seas 7–10 ft possible in the outer coastal waters. Mariners should exercise caution; consider delaying small craft operations.',
-        timeSent: new Date(Date.now() - 55 * 60 * 1000).toISOString(),
-        sentBy: 'j.martinez@uscg.mil',
-        location: 'Gulf Coast Outer Waters'
+        description: 'Priority 1: Evacuate residents from high-risk flood zones along Duwamish River, Snoqualmie River, and coastal areas. Establish and maintain safe evacuation routes. Deploy swift water rescue teams to standby positions. Coordinate with Seattle Fire, King County Sheriff, and WA State Emergency Management. Establish warming centers and emergency shelters.'
       },
       {
         id: 'al2',
-        title: 'Port Condition Yankee – Reduced operations',
-        source: 'USCG COTP',
-        severity: 'Watch',
+        title: 'Prevent further damage to critical infrastructure and restore essential services',
+        type: 'Operational',
         issuedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-        status: 'Active',
-        description: 'Port Condition YANKEE has been set. Terminal operations are curtailed; ensure vessels are prepared to depart or take safe refuge. Submit updated port status within 2 hours.',
-        timeSent: new Date(Date.now() - 115 * 60 * 1000).toISOString(),
-        sentBy: 'm.rodriguez@uscg.mil',
-        location: 'Houston Ship Channel'
+        description: 'Priority 2: Deploy sandbags and temporary flood barriers to protect water treatment facilities, electrical substations, and transportation infrastructure. Assess structural integrity of bridges and overpasses. Activate emergency pump systems. Coordinate with Seattle City Light, PSE, and local utilities to maintain power grid stability. Monitor and report dam levels throughout the region.'
       },
       {
         id: 'al3',
-        title: 'Air Quality Alert – Sensitive groups affected',
-        source: 'State Environmental Agency',
-        severity: 'Info',
+        title: 'Establish effective incident command structure and maintain situational awareness',
+        type: 'Managerial',
         issuedAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-        status: 'Active',
-        description: 'PM2.5 levels elevated near industrial corridors and along the waterfront. Sensitive groups should limit prolonged outdoor exertion.',
-        timeSent: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-        sentBy: 's.johnson@uscg.mil',
-        location: 'LA/Long Beach Port Area'
+        description: 'Priority 3: Conduct regular briefings every 4 hours. Maintain updated flood maps and resource tracking. Coordinate with National Weather Service for ongoing atmospheric river forecast updates. Establish unified command with federal, state, and local agencies. Deploy damage assessment teams to evaluate infrastructure impacts. Document all incident actions and resource deployments for FEMA reporting.'
+      },
+      {
+        id: 'al4',
+        title: 'Provide public information and emergency communications to affected populations',
+        type: 'Managerial',
+        issuedAt: new Date().toISOString(),
+        description: 'Priority 4: Issue flood warnings and evacuation orders through WA Emergency Alert System, Wireless Emergency Alerts, and local media. Maintain joint information center operations. Provide multilingual emergency information to diverse communities. Coordinate messaging with local elected officials and tribal nations. Establish rumor control and public inquiry hotline.'
+      },
+      {
+        id: 'al5',
+        title: 'Secure adequate resources and support for extended operations',
+        type: 'Operational',
+        issuedAt: new Date().toISOString(),
+        description: 'Priority 5: Request FEMA assistance and Emergency Management Assistance Compact (EMAC) resources. Ensure adequate supplies of sandbags, pumps, generators, and emergency provisions. Establish staging areas for equipment and personnel. Coordinate lodging and feeding for incident personnel. Maintain fuel supplies for emergency vehicles and generators. Plan for 72-hour sustained operations.'
       }
     ]
   );
@@ -92,11 +83,8 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
   const [formData, setFormData] = useState<AlertItem>({
     id: '',
     title: '',
-    source: '',
-    severity: 'Info',
+    type: 'Operational',
     issuedAt: new Date().toISOString(),
-    expiresAt: '',
-    status: 'Active',
     description: '',
     recipients: [],
     scheduledTime: new Date().toISOString(),
@@ -109,6 +97,25 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
   
   // State for send timing mode
   const [sendTimingMode, setSendTimingMode] = useState<'now' | 'scheduled'>('scheduled');
+
+  // State for keep message same across channels
+  const [keepMessageSame, setKeepMessageSame] = useState(true);
+  
+  // State for active message tab
+  const [activeMessageTab, setActiveMessageTab] = useState<string>('');
+  
+  // State for channel-specific messages
+  const [channelMessages, setChannelMessages] = useState<Record<string, string>>({});
+
+  // Set active tab when channels change
+  useEffect(() => {
+    if (formData.channels && formData.channels.length > 0) {
+      // Set to first channel if no active tab or active tab is not in selected channels
+      if (!activeMessageTab || !formData.channels.includes(activeMessageTab)) {
+        setActiveMessageTab(formData.channels[0]);
+      }
+    }
+  }, [formData.channels, activeMessageTab]);
 
   // Available communication channels
   const communicationChannels = [
@@ -176,14 +183,14 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
   // Get map coordinates for each alert based on alert type and content
   const getAlertCoordinates = (alertId: string): { center: string; scale: string } => {
     switch (alertId) {
-      case 'al1': // Small Craft Advisory - outer coastal waters
-        return { center: '-74.2,40.5', scale: '288895.277144' }; // New York/New Jersey coastal waters
-      case 'al2': // Port Condition Yankee - major port
-        return { center: '-95.2631,29.7604', scale: '144447.638572' }; // Houston Ship Channel
-      case 'al3': // Air Quality Alert - industrial/waterfront area
-        return { center: '-118.2437,33.7701', scale: '144447.638572' }; // LA/Long Beach port area
+      case 'al1': // Flood Warning - Georgetown/South Park along Duwamish River
+        return { center: '-122.3172,47.5436', scale: '3000' }; // Georgetown/South Park along Duwamish, very close zoom
+      case 'al2': // Infrastructure Alert - Storm drains citywide (Interbay, Ballard, West Seattle)
+        return { center: '-122.3321,47.6062', scale: '36000' }; // Seattle city center with neighborhoods visible
+      case 'al3': // Road Closure Alert - Downtown/waterfront arterials (Alaskan Way, Elliott, Westlake)
+        return { center: '-122.3421,47.6097', scale: '3000' }; // Downtown waterfront/Elliott Bay area, very close zoom
       default:
-        return { center: '-74.006,40.7128', scale: '144447.638572' }; // Default to NYC area
+        return { center: '-122.3321,47.6062', scale: '36000' }; // Default to Seattle city center
     }
   };
 
@@ -224,11 +231,8 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
     setFormData({
       id: '',
       title: '',
-      source: 'Manual Alert',
-      severity: 'Info',
+      type: 'Operational',
       issuedAt: new Date().toISOString(),
-      expiresAt: '',
-      status: 'Active',
       description: '',
       recipients: [],
       scheduledTime: new Date().toISOString(),
@@ -266,7 +270,7 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
       persist(alerts.map(a => (a.id === editingAlertId ? { ...updatedFormData, id: editingAlertId } : a)));
     } else {
       const id = `${Date.now()}`;
-      persist([...alerts, { ...updatedFormData, id, source: 'Manual Alert' }]);
+      persist([...alerts, { ...updatedFormData, id }]);
     }
     setIsSheetOpen(false);
     setEditingAlertId(null);
@@ -277,20 +281,9 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
     const s = searchTerm.toLowerCase();
     return (
       a.title.toLowerCase().includes(s) ||
-      (a.sentBy && a.sentBy.toLowerCase().includes(s)) ||
-      a.severity.toLowerCase().includes(s) ||
-      a.status.toLowerCase().includes(s)
+      a.type.toLowerCase().includes(s)
     );
   });
-
-  const severityColor = (sev: Severity) => {
-    switch (sev) {
-      case 'Warning': return '#EF4444';
-      case 'Watch': return '#F59E0B';
-      case 'Advisory': return '#3B82F6';
-      default: return '#6e757c';
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -298,7 +291,7 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
       <div className="sticky top-0 z-10 bg-[#222529] rounded-lg border border-[#6e757c] relative">
         <div className="flex items-center justify-between px-[13px] py-3 w-full border-b-2 border-border rounded-t-lg rounded-b-none">
           <div className="flex items-center gap-4">
-            <p className="caption text-nowrap text-white whitespace-pre">Alerts</p>
+            <p className="caption text-nowrap text-white whitespace-pre">Incident Objectives</p>
             <div className="relative h-[26px] w-[195px]">
               <input
                 type="text"
@@ -329,7 +322,7 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
                 </g>
               </svg>
             </div>
-            <p className="caption text-nowrap text-white ml-[21px]">Add Alert</p>
+            <p className="caption text-nowrap text-white ml-[21px]">Add Objective</p>
           </button>
         </div>
       </div>
@@ -364,12 +357,7 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
                       <span className="caption text-white">{a.title}</span>
                       {!isExpanded && (
                         <div className="flex items-center gap-3 mt-1">
-                          <span className="caption text-white">{a.sentBy}</span>
-                          <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: severityColor(a.severity) }} />
-                            <span className="caption" style={{ color: severityColor(a.severity) }}>{a.severity}</span>
-                          </div>
-                          <span className="caption text-white">{formatMilitaryTimeUTC(a.timeSent)}</span>
+                          <span className="caption text-white">{a.type}</span>
                         </div>
                       )}
                     </div>
@@ -449,38 +437,13 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="text-white mb-1 block">Severity</label>
-                      <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: severityColor(a.severity) }} />
-                        <span className="caption text-white">{a.severity}</span>
-                      </div>
+                      <label className="text-white mb-1 block">Type</label>
+                      <p className="caption text-white">{a.type}</p>
                     </div>
                     <div>
-                      <label className="text-white mb-1 block">Expires</label>
-                      <p className="caption text-white">{formatDateDisplay(a.expiresAt)}</p>
+                      <label className="text-white mb-1 block">Created At</label>
+                      <p className="caption text-white">{formatDateDisplay(a.issuedAt)}</p>
                     </div>
-                    <div>
-                      <label className="text-white mb-1 block">Status</label>
-                      <p className="caption text-white">{a.status}</p>
-                    </div>
-                    {a.location && (
-                      <div>
-                        <label className="text-white mb-1 block">Location</label>
-                        <p className="caption text-white">{a.location}</p>
-                      </div>
-                    )}
-                    {a.timeSent && (
-                      <div>
-                        <label className="text-white mb-1 block">Time Sent</label>
-                        <p className="caption text-white">{formatDateDisplay(a.timeSent)}</p>
-                      </div>
-                    )}
-                    {a.sentBy && (
-                      <div>
-                        <label className="text-white mb-1 block">Sent By</label>
-                        <p className="caption text-white">{a.sentBy}</p>
-                      </div>
-                    )}
                   </div>
                 </div>
               )}
@@ -497,15 +460,135 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
           </SheetHeader>
 
           <div className="mt-6 space-y-6 pb-6">
+            {/* Communication Channels */}
             <div className="space-y-2">
+              <Label className="text-foreground">Communication Channels <span className="text-destructive">*</span></Label>
+              <div className="flex flex-wrap gap-3">
+                {communicationChannels.map((channel) => {
+                  const isSelected = formData.channels?.includes(channel.id);
+                  return (
+                    <label
+                      key={channel.id}
+                      className={`flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-border transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#01476f]'
+                          : 'hover:bg-muted/20'
+                      }`}
+                    >
+                      {/* Checkbox */}
+                      <Checkbox
+                        checked={isSelected}
+                        onCheckedChange={() => toggleChannel(channel.id)}
+                      />
+                      
+                      {/* Icon */}
+                      <div className="w-6 h-6 flex items-center justify-center">
+                        {channel.id === 'email' && (
+                          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none">
+                            <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" fill="white"/>
+                          </svg>
+                        )}
+                        {channel.id === 'sms' && (
+                          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none">
+                            <path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 11H7V9h2v2zm4 0h-2V9h2v2zm4 0h-2V9h2v2z" fill="white"/>
+                          </svg>
+                        )}
+                        {channel.id === 'push' && (
+                          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none">
+                            <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z" fill="white"/>
+                          </svg>
+                        )}
+                        {channel.id === 'voice' && (
+                          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none">
+                            <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" fill="white"/>
+                          </svg>
+                        )}
+                      </div>
+                      <span className="text-white text-xs font-semibold whitespace-nowrap">
+                        {channel.label}
+                      </span>
+                      {/* Info icon */}
+                      <div className="w-2.5 h-2.5 bg-white/50 rounded-full"></div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {/* Keep message same checkbox */}
+              <div className="flex items-center gap-2 pb-2">
+                <Checkbox
+                  id="keep-message-same"
+                  checked={keepMessageSame}
+                  onCheckedChange={(checked) => setKeepMessageSame(checked as boolean)}
+                  className="border-border"
+                />
+                <label
+                  htmlFor="keep-message-same"
+                  className="text-sm cursor-pointer text-foreground"
+                >
+                  Keep message the same across all channels
+                </label>
+              </div>
+              
               <Label className="text-foreground">Alert Message <span className="text-destructive">*</span></Label>
-              <Textarea 
-                value={formData.title} 
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })} 
-                placeholder="Enter alert message..."
-                rows={3}
-                className="bg-input-background border-border resize-none" 
-              />
+              
+              {/* Show tabs when channels are selected */}
+              {formData.channels && formData.channels.length > 0 && (
+                <div className="flex gap-2 mb-3">
+                  {formData.channels.map((channelId) => {
+                    const channel = communicationChannels.find(c => c.id === channelId);
+                    if (!channel) return null;
+                    return (
+                      <button
+                        key={channelId}
+                        type="button"
+                        onClick={() => setActiveMessageTab(channelId)}
+                        className={`px-4 py-2 text-sm font-medium transition-colors rounded ${
+                          activeMessageTab === channelId
+                            ? 'bg-accent text-white'
+                            : 'text-white hover:bg-muted/20'
+                        }`}
+                      >
+                        {channel.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              
+              {/* Message field - shared or channel-specific */}
+              {formData.channels && formData.channels.length > 0 ? (
+                keepMessageSame ? (
+                  <Textarea 
+                    value={formData.title} 
+                    onChange={(e) => setFormData({ ...formData, title: e.target.value })} 
+                    placeholder="Enter alert message (will be sent to all selected channels)..."
+                    rows={3}
+                    className="bg-input-background border-border resize-none" 
+                  />
+                ) : (
+                  formData.channels.map((channelId) => {
+                    const channel = communicationChannels.find(c => c.id === channelId);
+                    if (!channel || activeMessageTab !== channelId) return null;
+                    return (
+                      <Textarea
+                        key={channelId}
+                        value={channelMessages[channelId] || ''}
+                        onChange={(e) => setChannelMessages(prev => ({ ...prev, [channelId]: e.target.value }))}
+                        placeholder={`Enter custom message for ${channel.label}...`}
+                        rows={3}
+                        className="bg-input-background border-border resize-none"
+                      />
+                    );
+                  })
+                )
+              ) : (
+                <p className="text-sm text-muted-foreground p-3 border border-border rounded bg-input-background">
+                  Please select at least one communication channel above to compose your message.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -683,50 +766,16 @@ export function AlertsPhase({ data, onDataChange, onZoomToLocation, onAddAIConte
             </div>
 
             <div className="space-y-2">
-              <Label className="text-foreground">Communication Channels <span className="text-destructive">*</span></Label>
-              <div className="border border-border rounded-md p-3 bg-input-background space-y-3">
-                {communicationChannels.map((channel) => (
-                  <div key={channel.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={channel.id}
-                      checked={formData.channels?.includes(channel.id)}
-                      onCheckedChange={() => toggleChannel(channel.id)}
-                      className="border-border"
-                    />
-                    <label
-                      htmlFor={channel.id}
-                      className="text-sm cursor-pointer"
-                    >
-                      {channel.label}
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-foreground">Severity</Label>
-              <Select value={formData.severity} onValueChange={(value) => setFormData({ ...formData, severity: value as Severity })}>
+              <Label className="text-foreground">Type</Label>
+              <Select value={formData.type} onValueChange={(value) => setFormData({ ...formData, type: value as ObjectiveType })}>
                 <SelectTrigger className="bg-input-background border-border">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Info">Info</SelectItem>
-                  <SelectItem value="Advisory">Advisory</SelectItem>
-                  <SelectItem value="Watch">Watch</SelectItem>
-                  <SelectItem value="Warning">Warning</SelectItem>
+                  <SelectItem value="operational">Operational</SelectItem>
+                  <SelectItem value="managerial">Managerial</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-foreground">Location</Label>
-              <Input 
-                value={formData.location || ''} 
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })} 
-                placeholder="Enter location..."
-                className="bg-input-background border-border" 
-              />
             </div>
 
             <div className="space-y-2">

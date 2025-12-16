@@ -33,26 +33,14 @@ export const PLANNING_P_PHASES: Omit<DisasterPhase, 'completed' | 'data'>[] = [
 export const OPERATIONAL_PERIOD_PHASES: Omit<DisasterPhase, 'completed' | 'data'>[] = [
   {
     id: 'alerts',
-    name: 'Alerts',
-    shortName: 'Alerts',
+    name: 'ICS-202',
+    shortName: 'ICS-202',
     description: 'Notifications, advisories, and operational alerts'
   },
   {
     id: 'overview',
-    name: 'Reports',
-    shortName: 'Reports',
+    name: 'ICS-233',
+    shortName: 'ICS-233',
     description: 'Incident overview and situational awareness'
-  },
-  {
-    id: 'objectives-actions',
-    name: 'Incidents',
-    shortName: 'Incidents',
-    description: 'Define incident objectives and tactical actions'
-  },
-  {
-    id: 'incident-roster',
-    name: 'Regions',
-    shortName: 'Regions',
-    description: 'Personnel assignments and organizational structure'
   }
 ];
